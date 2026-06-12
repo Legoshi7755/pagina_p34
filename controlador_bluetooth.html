@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bluetooth Board Controller - 2 Screens</title>
+    <!-- Tailwind CSS para diseño premium -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons para interfaz visual -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Estilos personalizados para scrollbar de consola */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+        /* Transiciones suaves entre pantallas */
+        .screen-transition {
+            transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans select-none">
+
+    <!-- Header / Barra Superior -->
+    <header class="bg-slate-900 border-b border-slate-800 px-4 py-3.5 flex items-center justify-between sticky top-0 z-10">
+        <div class="flex items-center gap-2">
+            <div class="w-3 h-3 rounded-full bg-blue-500 animate-pulse" id="status-dot"></div>
+            <h1 class="font-bold text-base tracking-wide uppercase text-slate-200">Mesa BLE de Cartas</h1>
+        </div>
+        <div class="flex items-center gap-2">
+            <span id="connection-status" class="text-[11px] bg-slate-800 text-slate-400 px-2.5 py-1 rounded-full font-semibold">
+                Desconectado
+            </span>
+        </div>
+    </header>
+
+    <!-- PANTALLA 1: CONFIGURACIÓN E INICIO (Inspirada en image_878b79.png) -->
+    <main id="screen-setup" class="flex-1 max-w-md w-full mx-auto p-4 flex flex-col gap-4 pb-12 screen-transition opacity-100">
+        
+        <!-- Alerta de compatibilidad -->
+        <div id="browser-warning" class="hidden bg-amber-950/30 border border-amber-900/50 p-3 rounded-xl text-[11px] text-amber-300 flex items-start gap-2">
+            <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 text-amber-400"></i>
+            <div>
+                <span class="font-bold">Aviso:</span> Web Bluetooth requiere conexión HTTPS (como tu Vercel) o localhost, usando un navegador compatible.
+            </div>
+        </div>
+
+        <!-- PASO 1: Conectar a la placa -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+            <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                <span class="w-5 h-5 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-400 font-mono text-[10px]">1</span>
+                Establecer Conexión Física
+            </h2>
+            
+            <div class="flex flex-col gap-3">
+                <div class="flex gap-2">
+                    <button id="btn-connect" class="flex-1 bg-blue-600 hover:bg-blue-500 active:scale-95 transition-all text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-500/15">
+                        <i data-lucide="bluetooth" class="w-5 h-5"></i>
+                        <span>Vincular con ESP32</span>
+                    </button>
+                    
+                    <button id="btn-disconnect" class="hidden bg-rose-950/30 border border-rose-900/50 hover:bg-rose-900/30 text-rose-400 font-semibold p-3 rounded-xl active:scale-95 transition-all">
+                        <i data-lucide="power" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Info Placa Conectada -->
+                <div id="device-info" class="hidden text-xs bg-slate-950 p-3 rounded-xl border border-slate-850 flex flex-col gap-1.5">
+                    <div class="flex justify-between"><span class="text-slate-500">Placa:</span> <span id="info-name" class="font-mono text-blue-400 font-bold">-</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">ID del hardware:</span> <span id="info-id" class="font-mono text-[10px] text-slate-400">-</span></div>
+                </div>
+
+                <!-- Simulación para pruebas rápidas -->
+                <div class="flex items-center justify-between border-t border-slate-850 pt-3">
+                    <div class="flex flex-col">
+                        <span class="text-xs font-semibold text-slate-300">Modo Simulado</span>
+                        <span class="text-[10px] text-slate-500">Probar flujo sin placa física conectada</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="toggle-sim" class="sr-only peer">
+                        <div class="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-400 after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 peer-checked:after:bg-white"></div>
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <!-- PASO 2: Configuración del Juego -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+            <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <span class="w-5 h-5 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-400 font-mono text-[10px]">2</span>
+                Parámetros de la Mesa
+            </h2>
+            
+            <div class="flex flex-col gap-4">
+                <!-- Selector de Juego (Añadir elementos) -->
+                <div>
+                    <label class="block text-xs text-slate-400 font-medium mb-1.5">Seleccionar Juego de Cartas</label>
+                    <select id="game-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-3 text-sm text-slate-200 font-semibold focus:outline-none focus:border-blue-500 transition-colors">
+                        <option value="" disabled selected>-- Elegir Juego --</option>
+                        <option value="TRUCO">Truco</option>
+                        <option value="POKER">Póker</option>
+                        <option value="CHINCHON">Chinchón</option>
+                        <option value="BLACKJACK">Blackjack</option>
+                        <option value="CUSTOM">Personalizado (Mesa Libre)</option>
+                    </select>
+                </div>
+
+                <!-- Cantidad de jugadores -->
+                <div>
+                    <label class="block text-xs text-slate-400 font-medium mb-1.5">Cantidad de Jugadores</label>
+                    <div class="grid grid-cols-4 gap-2">
+                        <!-- Botones selectores rápidos para emular la entrada simple -->
+                        <button type="button" onclick="setPlayers(2)" class="btn-player-qty bg-slate-950 border border-slate-800 rounded-xl py-2.5 font-bold text-sm hover:border-slate-700 transition" id="pqty-2">2</button>
+                        <button type="button" onclick="setPlayers(4)" class="btn-player-qty bg-slate-950 border border-slate-800 rounded-xl py-2.5 font-bold text-sm hover:border-slate-700 transition" id="pqty-4">4</button>
+                        <button type="button" onclick="setPlayers(6)" class="btn-player-qty bg-slate-950 border border-slate-800 rounded-xl py-2.5 font-bold text-sm hover:border-slate-700 transition" id="pqty-6">6</button>
+                        <input type="number" id="player-count-input" min="1" max="8" value="4" oninput="onPlayerInput(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 text-center font-bold text-sm focus:outline-none focus:border-blue-500" placeholder="Otro">
+                    </div>
+                </div>
+
+                <!-- Nombres de jugadores opcionales (colapsable automático) -->
+                <div id="player-names-wrapper" class="border-t border-slate-850 pt-3 mt-1 hidden">
+                    <label class="block text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-2">Asignar Nombres</label>
+                    <div id="player-names-container" class="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto pr-1 custom-scrollbar">
+                        <!-- Generado desde JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Repartidor de Cartas e Iniciar (Homenaje a image_878b79.png) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col items-center gap-4 text-center">
+            
+            <!-- Gráfico de barajador/repartidor automático inspirado en image_878b79.png -->
+            <div class="w-full max-w-[240px] bg-slate-950/80 rounded-xl border border-slate-850 p-4 relative overflow-hidden flex flex-col items-center justify-center min-h-[140px]">
+                <div class="absolute inset-0 bg-radial-gradient from-blue-500/5 to-transparent pointer-events-none"></div>
+                
+                <!-- Ilustración SVG del dispositivo barajador -->
+                <svg class="w-32 h-20 text-slate-400" viewBox="0 0 160 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="20" y="30" width="120" height="50" rx="12" fill="#0f172a" stroke="#334155" stroke-width="4"/>
+                    <!-- Cartas siendo barajadas hacia afuera -->
+                    <rect x="5" y="10" width="22" height="35" rx="3" fill="#ef4444" transform="rotate(-30 5 10)" opacity="0.6"/>
+                    <rect x="135" y="0" width="22" height="35" rx="3" fill="#ef4444" transform="rotate(30 135 0)" opacity="0.6"/>
+                    <rect x="70" y="70" width="20" height="26" rx="2" fill="#f8fafc" stroke="#475569" stroke-width="2" transform="rotate(10 70 70)"/>
+                    <rect x="35" y="72" width="20" height="26" rx="2" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+                    <rect x="105" y="72" width="20" height="26" rx="2" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+                    <!-- Pantalla central del barajador -->
+                    <rect x="60" y="40" width="40" height="18" rx="4" fill="#1e293b" stroke="#1e40af" stroke-width="2"/>
+                    <circle cx="80" cy="49" r="2" fill="#3b82f6" class="animate-pulse"/>
+                </svg>
+                
+                <span class="text-[10px] text-slate-500 mt-2 font-medium">Repartidor y Barajador Automático</span>
+            </div>
+
+            <div class="w-full">
+                <!-- Botón de inicio deshabilitado hasta cumplir pasos -->
+                <button id="btn-start-game" disabled class="w-full py-3.5 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-lg disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed disabled:shadow-none bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-500/15">
+                    <i data-lucide="play-circle" class="w-5 h-5"></i>
+                    <span>Iniciar Juego</span>
+                </button>
+                <p id="start-validation-hint" class="text-[10px] text-slate-500 mt-2">
+                    * Vincula el Bluetooth y elige un juego para habilitar "Iniciar".
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- PANTALLA 2: JUEGO ACTIVO (Inspirada en image_878b89.png) -->
+    <main id="screen-game" class="hidden flex-1 max-w-md w-full mx-auto p-4 flex flex-col gap-4 pb-12 screen-transition opacity-0 transform translate-y-4">
+        
+        <!-- Estado del Juego Activo (Cabecera como en image_878b89.png) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
+            <div class="flex flex-col">
+                <span class="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Mesa Activa</span>
+                <h3 class="text-xl font-extrabold text-blue-400" id="active-game-name">JUEGO</h3>
+            </div>
+            <div class="bg-slate-950 px-3.5 py-1.5 rounded-xl border border-slate-850 flex items-center gap-1.5">
+                <i data-lucide="users" class="w-4 h-4 text-slate-400"></i>
+                <span class="text-xs font-bold text-slate-200" id="active-game-players">N Jugadores</span>
+            </div>
+        </section>
+
+        <!-- Selección de Acción a Transmitir (Tucked / Opcional) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-xl">
+            <div class="flex items-center justify-between">
+                <label class="text-xs font-medium text-slate-400">Comando a enviar al pulsar:</label>
+                <select id="action-select" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-blue-400 font-semibold focus:outline-none">
+                    <option value="PUNTO">Sumar Punto (PUNTO)</option>
+                    <option value="TURNO">Asignar Turno (TURNO)</option>
+                    <option value="CARTA">Pedir Carta (CARTA)</option>
+                    <option value="CLICK">Señal Básica (CLICK)</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- Botonera Dinámica de Jugadores -->
+        <section class="flex-1 flex flex-col gap-3">
+            <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <i data-lucide="tablet" class="w-4 h-4 text-emerald-400"></i> Mandos de la Mesa
+            </h2>
+
+            <!-- Grid que albergará los botones autogenerados -->
+            <div id="dynamic-buttons-grid" class="grid grid-cols-2 gap-3">
+                <!-- Se rellena con JS -->
+            </div>
+        </section>
+
+        <!-- Terminal de Diagnóstico (Compacta/Monitor Serial) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col h-[150px]">
+            <div class="flex items-center justify-between mb-2">
+                <h4 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                    <i data-lucide="terminal" class="w-3.5 h-3.5 text-blue-400"></i> Monitor Serial
+                </h4>
+                <button id="btn-clear-terminal" class="text-[9px] text-slate-500 hover:text-slate-300 transition">
+                    Limpiar
+                </button>
+            </div>
+            <div id="console-box" class="flex-1 bg-slate-950 border border-slate-850 rounded-lg p-2 font-mono text-[10px] overflow-y-auto flex flex-col gap-0.5 custom-scrollbar">
+                <div class="text-slate-700 italic">Consola de depuración lista...</div>
+            </div>
+        </section>
+
+        <!-- Botón Finalizar Juego (Rediseñado como en image_878b89.png) -->
+        <section class="mt-2">
+            <button id="btn-end-game" class="w-full bg-red-600 hover:bg-red-500 active:scale-95 transition-all text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-red-500/10">
+                <i data-lucide="square" class="w-4 h-4"></i>
+                <span>Finalizar Juego</span>
+            </button>
+        </section>
+
+    </main>
+
+    <!-- Modal de Confirmación para Finalizar Juego (No-blocking custom modal) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-xs w-full shadow-2xl flex flex-col gap-4 transform scale-95 transition-all duration-300" id="confirm-modal-box">
+            <div class="flex items-center gap-3 text-rose-500">
+                <div class="w-10 h-10 rounded-2xl bg-rose-500/10 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 class="text-sm font-extrabold text-slate-100">¿Finalizar Partida?</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+                Se detendrá el juego actual, se notificará a la placa física y se restablecerán todos los marcadores y parámetros de la mesa.
+            </p>
+            <div class="flex gap-2.5 mt-2">
+                <button id="btn-modal-cancel" class="flex-1 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-300 text-xs font-bold py-3 px-4 rounded-xl transition-all">
+                    Cancelar
+                </button>
+                <button id="btn-modal-confirm" class="flex-1 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-rose-500/15">
+                    Sí, Finalizar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Banner de Avisos (Reemplazo amigable de alert()) -->
+    <div id="toast-notification" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-slate-900 border border-slate-800 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 max-w-sm w-[90%] transition-all duration-300 translate-y-24 opacity-0 pointer-events-none z-50">
+        <div id="toast-icon-wrapper" class="p-1.5 rounded-lg">
+            <i data-lucide="info" id="toast-icon" class="w-4 h-4"></i>
+        </div>
+        <p id="toast-message" class="text-xs font-medium text-slate-200 flex-1"></p>
+    </div>
+
+    <!-- LOGICA SCRIPT -->
+    <script>
+        // Inicializar Iconos de Lucide
+        lucide.createIcons();
+
+        // Variables de Estado de Bluetooth y Aplicación
+        let bluetoothDevice = null;
+        let bleCharacteristic = null;
+        let isConnected = false;
+        let isSimulating = false;
+        
+        // Configuración de juego
+        let selectedGame = "";
+        let playerCount = 4;
+        let playersScores = {}; // Registro local de clics por jugador
+
+        // UUIDs por defecto (iguales a los del ESP32)
+        const SERVICE_UUID = "0000ffe0-0000-1000-8000-00805f9b34fb";
+        const CHARACTERISTIC_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb";
+
+        // Referencias del DOM
+        const screenSetup = document.getElementById('screen-setup');
+        const screenGame = document.getElementById('screen-game');
+        
+        const btnConnect = document.getElementById('btn-connect');
+        const btnDisconnect = document.getElementById('btn-disconnect');
+        const btnStartGame = document.getElementById('btn-start-game');
+        const btnEndGame = document.getElementById('btn-end-game');
+        const btnClearTerminal = document.getElementById('btn-clear-terminal');
+        const connectionStatus = document.getElementById('connection-status');
+        const statusDot = document.getElementById('status-dot');
+        const deviceInfo = document.getElementById('device-info');
+        const infoName = document.getElementById('info-name');
+        const infoId = document.getElementById('info-id');
+        const toggleSim = document.getElementById('toggle-sim');
+        const browserWarning = document.getElementById('browser-warning');
+        const consoleBox = document.getElementById('console-box');
+        
+        // Selectores
+        const gameSelect = document.getElementById('game-select');
+        const playerCountInput = document.getElementById('player-count-input');
+        const playerNamesWrapper = document.getElementById('player-names-wrapper');
+        const playerNamesContainer = document.getElementById('player-names-container');
+        const startValidationHint = document.getElementById('start-validation-hint');
+        const actionSelect = document.getElementById('action-select');
+
+        // Detalles activos pantalla 2
+        const activeGameName = document.getElementById('active-game-name');
+        const activeGamePlayers = document.getElementById('active-game-players');
+        const dynamicButtonsGrid = document.getElementById('dynamic-buttons-grid');
+
+        // Referencias del nuevo Modal de Confirmación
+        const confirmModal = document.getElementById('confirm-modal');
+        const confirmModalBox = document.getElementById('confirm-modal-box');
+        const btnModalCancel = document.getElementById('btn-modal-cancel');
+        const btnModalConfirm = document.getElementById('btn-modal-confirm');
+
+        // Validar compatibilidad navegador
+        if (!navigator.bluetooth) {
+            browserWarning.classList.remove('hidden');
+        }
+
+        // --- SISTEMA DE GESTION DE JUGADORES ---
+        function setPlayers(qty) {
+            playerCountInput.value = qty;
+            onPlayerInput(qty);
+        }
+
+        function onPlayerInput(qty) {
+            const count = parseInt(qty);
+            if (isNaN(count) || count < 1 || count > 8) {
+                playerCount = 1;
+            } else {
+                playerCount = count;
+            }
+
+            // Actualizar botones de cantidad activa
+            document.querySelectorAll('.btn-player-qty').forEach(btn => {
+                btn.className = "btn-player-qty bg-slate-950 border border-slate-800 rounded-xl py-2.5 font-bold text-sm hover:border-slate-700 transition";
+            });
+            const activeBtn = document.getElementById(`pqty-${playerCount}`);
+            if (activeBtn) {
+                activeBtn.className = "btn-player-qty bg-blue-600/20 border border-blue-500 rounded-xl py-2.5 font-bold text-sm text-blue-400 transition";
+            }
+
+            renderPlayerNameInputs();
+            validateSetupState();
+        }
+
+        function renderPlayerNameInputs() {
+            playerNamesContainer.innerHTML = '';
+            if (playerCount > 0) {
+                playerNamesWrapper.classList.remove('hidden');
+                for (let i = 1; i <= playerCount; i++) {
+                    const div = document.createElement('div');
+                    div.className = 'flex flex-col gap-1';
+                    div.innerHTML = `
+                        <label class="text-[9px] text-slate-500">Jugador ${i}</label>
+                        <input type="text" id="player-name-${i}" value="Jugador ${i}" 
+                            class="w-full bg-slate-950 border border-slate-850 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-blue-500 font-sans">
+                    `;
+                    playerNamesContainer.appendChild(div);
+                }
+            } else {
+                playerNamesWrapper.classList.add('hidden');
+            }
+        }
+
+        // Detectar cambio de juego
+        gameSelect.addEventListener('change', (e) => {
+            selectedGame = e.target.value;
+            validateSetupState();
+        });
+
+        // Inicializar nombres por defecto
+        renderPlayerNameInputs();
+        setPlayers(4);
+
+        // --- VALIDACIONES DE INICIO ---
+        function validateSetupState() {
+            const hasConnection = (isConnected || isSimulating);
+            const hasGame = selectedGame !== "";
+            const hasPlayers = playerCount > 0;
+
+            if (hasConnection && hasGame && hasPlayers) {
+                btnStartGame.removeAttribute('disabled');
+                startValidationHint.className = "text-[10px] text-emerald-400 mt-2 font-semibold";
+                startValidationHint.innerText = "✓ Mesa lista para iniciar. Presiona 'Iniciar Juego'.";
+            } else {
+                btnStartGame.setAttribute('disabled', 'true');
+                startValidationHint.className = "text-[10px] text-slate-500 mt-2";
+                
+                // Explicar qué falta
+                let missing = [];
+                if (!hasConnection) missing.push("conectar placa/simulación");
+                if (!hasGame) missing.push("seleccionar un juego");
+                
+                startValidationHint.innerText = `* Falta: ${missing.join(' y ')}.`;
+            }
+        }
+
+        // --- PANTALLAS: NAVEGACIÓN Y FLUJO ---
+        btnStartGame.addEventListener('click', () => {
+            // Mandar señal de inicio a la placa (ESP32)
+            sendCommand(`START_${selectedGame}_${playerCount}`);
+
+            // Configurar cabecera Pantalla 2
+            activeGameName.innerText = gameSelect.options[gameSelect.selectedIndex].text;
+            activeGamePlayers.innerText = `${playerCount} ${playerCount === 1 ? 'Jugador' : 'Jugadores'}`;
+
+            // Generar botones de juego dinámicamente
+            generatePlayButtons();
+
+            // Animación para cambiar de pantalla
+            screenSetup.classList.add('opacity-0', 'scale-95');
+            setTimeout(() => {
+                screenSetup.classList.add('hidden');
+                screenGame.classList.remove('hidden');
+                setTimeout(() => {
+                    screenGame.classList.remove('opacity-0', 'translate-y-4');
+                    showNotification("Mesa de juego iniciada con éxito", "success");
+                }, 50);
+            }, 300);
+        });
+
+        // Mostrar el modal de confirmación en lugar de salir inmediatamente
+        btnEndGame.addEventListener('click', () => {
+            confirmModal.classList.remove('hidden');
+            setTimeout(() => {
+                confirmModal.classList.remove('opacity-0');
+                confirmModalBox.classList.remove('scale-95');
+            }, 50);
+        });
+
+        // Cancelar acción del modal (Cerrar)
+        btnModalCancel.addEventListener('click', () => {
+            confirmModal.classList.add('opacity-0');
+            confirmModalBox.classList.add('scale-95');
+            setTimeout(() => {
+                confirmModal.classList.add('hidden');
+            }, 300);
+        });
+
+        // Confirmar finalización, reiniciar parámetros y volver a Pantalla 1
+        btnModalConfirm.addEventListener('click', () => {
+            // Cerrar el modal primero
+            confirmModal.classList.add('opacity-0');
+            confirmModalBox.classList.add('scale-95');
+            setTimeout(() => {
+                confirmModal.classList.add('hidden');
+            }, 300);
+
+            // Mandar señal de cierre a la placa
+            sendCommand("STOP");
+
+            // Restablecer valores de juego y jugadores a los por defecto
+            gameSelect.value = "";
+            selectedGame = "";
+            setPlayers(4); // Vuelve a 4 jugadores por defecto
+
+            // Animación para regresar a la pantalla 1
+            screenGame.classList.add('opacity-0', 'translate-y-4');
+            setTimeout(() => {
+                screenGame.classList.add('hidden');
+                screenSetup.classList.remove('hidden');
+                setTimeout(() => {
+                    screenSetup.classList.remove('opacity-0', 'scale-95');
+                    showNotification("Mesa finalizada. Parámetros restablecidos.", "info");
+                }, 50);
+            }, 300);
+        });
+
+        // Generar botones dinámicos en Screen 2
+        function generatePlayButtons() {
+            dynamicButtonsGrid.innerHTML = '';
+            playersScores = {};
+
+            for (let i = 1; i <= playerCount; i++) {
+                const nameInput = document.getElementById(`player-name-${i}`);
+                const name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : `Jugador ${i}`;
+                
+                playersScores[name] = 0; // Inicializar contador
+
+                // Contenedor tarjeta jugador
+                const col = document.createElement('div');
+                col.className = "bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col items-center justify-between gap-3 text-center shadow-lg relative overflow-hidden group active:border-blue-500/70 transition-all active:scale-95 duration-100";
+                
+                // ID chico de esquina
+                const num = document.createElement('span');
+                num.className = "absolute top-2 left-3 text-[9px] font-bold text-slate-600 font-mono";
+                num.innerText = `P${i}`;
+                
+                // Nombre
+                const nameSpan = document.createElement('span');
+                nameSpan.className = "text-sm font-extrabold text-slate-100 group-hover:text-blue-400 transition-colors truncate max-w-full block mt-1.5";
+                nameSpan.innerText = name;
+
+                // Score / Contador de puntos visuales en app
+                const scoreSpan = document.createElement('span');
+                scoreSpan.className = "text-2xl font-black text-slate-300 font-mono bg-slate-950/60 px-3.5 py-1 rounded-xl border border-slate-850 my-1 block min-w-[50px]";
+                scoreSpan.id = `score-p-${i}`;
+                scoreSpan.innerText = "0";
+
+                // Icono decorativo de cartas
+                const iconContainer = document.createElement('div');
+                iconContainer.innerHTML = `<i data-lucide="spade" class="w-4 h-4 text-slate-600 group-hover:text-blue-500 transition-colors"></i>`;
+
+                col.appendChild(num);
+                col.appendChild(nameSpan);
+                col.appendChild(scoreSpan);
+                col.appendChild(iconContainer);
+
+                // Evento táctil al pulsar el jugador
+                col.addEventListener('click', () => {
+                    // Incrementar puntaje visual local
+                    playersScores[name]++;
+                    scoreSpan.innerText = playersScores[name];
+
+                    // Sanitizar nombre para evitar romper el formato serial (quitar espacios)
+                    const sanitizedName = name.replace(/\s+/g, '_').toUpperCase();
+                    const action = actionSelect.value;
+                    const command = `${selectedGame}_${sanitizedName}_${action}`;
+
+                    // Enviar trama Bluetooth
+                    sendCommand(command);
+
+                    // Destello estético temporal
+                    col.classList.add('border-blue-500', 'bg-slate-850');
+                    setTimeout(() => {
+                        col.classList.remove('border-blue-500', 'bg-slate-850');
+                    }, 150);
+                });
+
+                dynamicButtonsGrid.appendChild(col);
+            }
+            lucide.createIcons();
+        }
+
+
+        // --- LÓGICA DE COMUNICACION BLUETOOTH ---
+        async function connectDevice() {
+            if (isSimulating) {
+                showNotification("Desactiva el Modo Simulado para conectarte a hardware real.", "info");
+                return;
+            }
+
+            if (!navigator.bluetooth) {
+                showNotification("Navegador no soporta Bluetooth.", "error");
+                return;
+            }
+
+            logToConsole("Iniciando búsqueda de dispositivos BLE...", "system");
+
+            try {
+                // Buscamos dispositivos Bluetooth con el servicio opcional expuesto para permitir emparejar cualquier placa
+                bluetoothDevice = await navigator.bluetooth.requestDevice({
+                    acceptAllDevices: true,
+                    optionalServices: [SERVICE_UUID]
+                });
+
+                logToConsole(`Dispositivo seleccionado: ${bluetoothDevice.name || 'Sin nombre'}. Conectando...`, "system");
+
+                bluetoothDevice.addEventListener('gattserverdisconnected', onDisconnected);
+
+                const server = await bluetoothDevice.gatt.connect();
+                logToConsole("GATT conectado. Solicitando servicio principal...", "system");
+
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                logToConsole("Servicio principal obtenido. Buscando puerto serie...", "system");
+
+                bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+                logToConsole("Canal vinculado con éxito. Esperando transmisiones.", "system");
+
+                await bleCharacteristic.startNotifications();
+                bleCharacteristic.addEventListener('characteristicvaluechanged', handleIncomingData);
+
+                updateUIConnected(true, bluetoothDevice.name, bluetoothDevice.id);
+                showNotification("Conectado con éxito a la placa.", "success");
+
+            } catch (error) {
+                logToConsole(`Fallo de conexión: ${error.message}`, "err");
+                showNotification("No se pudo establecer la conexión.", "error");
+                updateUIConnected(false);
+            }
+        }
+
+        function disconnectDevice() {
+            if (bluetoothDevice && bluetoothDevice.gatt.connected) {
+                bluetoothDevice.gatt.disconnect();
+            } else if (isSimulating) {
+                toggleSim.checked = false;
+                isSimulating = false;
+                updateUIConnected(false);
+                logToConsole("Modo simulado apagado.", "system");
+            }
+        }
+
+        function onDisconnected() {
+            logToConsole("Se perdió la comunicación con la placa ESP32.", "system");
+            showNotification("Dispositivo desconectado.", "info");
+            updateUIConnected(false);
+        }
+
+        function handleIncomingData(event) {
+            const value = event.target.value;
+            const decoder = new TextDecoder('utf-8');
+            const receivedText = decoder.decode(value);
+            logToConsole(receivedText.trim(), "rx");
+        }
+
+        async function sendCommand(commandText) {
+            if (!commandText.trim()) return;
+
+            logToConsole(commandText, "tx");
+
+            if (isSimulating) {
+                handleSimulatedResponse(commandText);
+                return;
+            }
+
+            if (!isConnected || !bleCharacteristic) {
+                logToConsole("Error: Placa desconectada.", "err");
+                return;
+            }
+
+            try {
+                const encoder = new TextEncoder();
+                const dataBuffer = encoder.encode(commandText + '\n');
+                await bleCharacteristic.writeValue(dataBuffer);
+            } catch (error) {
+                logToConsole(`Error de transmisión: ${error.message}`, "err");
+            }
+        }
+
+        // --- SISTEMA SIMULADOR DE PRUEBAS ---
+        toggleSim.addEventListener('change', (e) => {
+            isSimulating = e.target.checked;
+            if (isSimulating) {
+                if (isConnected) disconnectDevice();
+                updateUIConnected(true, "ESP32_SIMULADO_v2");
+                logToConsole("Placa simulada activa. Puedes realizar pruebas de interfaz.", "system");
+                showNotification("Simulador activado.", "success");
+            } else {
+                updateUIConnected(false);
+                logToConsole("Simulador apagado.", "system");
+            }
+        });
+
+        function handleSimulatedResponse(command) {
+            setTimeout(() => {
+                if (command.startsWith('START_')) {
+                    logToConsole(`BOARD: Configuración recibida. Inicializando juego de mesa...`, "rx");
+                } else if (command === 'STOP') {
+                    logToConsole(`BOARD: Partida finalizada. Entrando en reposo.`, "rx");
+                } else {
+                    const parts = command.split('_');
+                    if (parts.length >= 3) {
+                        logToConsole(`BOARD: Registrado punto para ${parts[1]} (${parts[2]})`, "rx");
+                    }
+                }
+            }, 300);
+        }
+
+        // UI Updates
+        function updateUIConnected(connected, deviceName = '', deviceId = '') {
+            isConnected = connected;
+            validateSetupState();
+
+            if (connected) {
+                connectionStatus.innerText = "Conectado";
+                connectionStatus.className = "text-[11px] bg-emerald-950 text-emerald-400 px-2.5 py-1 rounded-full font-bold border border-emerald-800/40";
+                statusDot.className = "w-3 h-3 rounded-full bg-emerald-500 animate-pulse";
+                
+                btnConnect.classList.add('hidden');
+                btnDisconnect.classList.remove('hidden');
+
+                deviceInfo.classList.remove('hidden');
+                infoName.innerText = deviceName || 'Placa Remota';
+                infoId.innerText = deviceId || 'ID Simulado';
+            } else {
+                connectionStatus.innerText = "Desconectado";
+                connectionStatus.className = "text-[11px] bg-slate-800 text-slate-400 px-2.5 py-1 rounded-full font-semibold";
+                statusDot.className = "w-3 h-3 rounded-full bg-blue-500 animate-pulse";
+                
+                btnConnect.classList.remove('hidden');
+                btnDisconnect.classList.add('hidden');
+                deviceInfo.classList.add('hidden');
+
+                bluetoothDevice = null;
+                bleCharacteristic = null;
+            }
+        }
+
+        // Consola Visual
+        function logToConsole(text, direction = 'system') {
+            const time = new Date().toLocaleTimeString();
+            let colorClass = 'text-slate-500';
+            let prefix = '⚙️';
+
+            if (direction === 'tx') {
+                colorClass = 'text-blue-400 font-semibold';
+                prefix = '▶ TX:';
+            } else if (direction === 'rx') {
+                colorClass = 'text-emerald-400 font-semibold';
+                prefix = '◀ RX:';
+            } else if (direction === 'err') {
+                colorClass = 'text-rose-400';
+                prefix = '❌';
+            }
+
+            const div = document.createElement('div');
+            div.className = `${colorClass} py-0.5 border-b border-slate-900/30`;
+            div.innerHTML = `<span class="text-slate-600 mr-1.5">[${time}]</span><span class="font-bold mr-1">${prefix}</span> ${text}`;
+            
+            if (consoleBox.querySelector('.italic')) {
+                consoleBox.innerHTML = '';
+            }
+
+            consoleBox.appendChild(div);
+            consoleBox.scrollTop = consoleBox.scrollHeight;
+        }
+
+        // Notificaciones Toast (Reemplazo amigable de alert)
+        function showNotification(message, type = 'info') {
+            const toast = document.getElementById('toast-notification');
+            const toastIcon = document.getElementById('toast-icon');
+            const toastIconWrapper = document.getElementById('toast-icon-wrapper');
+            const toastMsg = document.getElementById('toast-message');
+
+            toastMsg.innerText = message;
+
+            toastIconWrapper.className = 'p-1.5 rounded-lg';
+            if (type === 'success') {
+                toastIconWrapper.classList.add('bg-emerald-950', 'text-emerald-400');
+                toastIcon.setAttribute('data-lucide', 'check-circle-2');
+            } else if (type === 'error') {
+                toastIconWrapper.classList.add('bg-rose-950', 'text-rose-400');
+                toastIcon.setAttribute('data-lucide', 'x-circle');
+            } else {
+                toastIconWrapper.classList.add('bg-blue-950', 'text-blue-400');
+                toastIcon.setAttribute('data-lucide', 'info');
+            }
+            lucide.createIcons();
+
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-24', 'opacity-0');
+            }, 3000);
+        }
+
+        // Listeners básicos
+        btnConnect.addEventListener('click', connectDevice);
+        btnDisconnect.addEventListener('click', disconnectDevice);
+        btnClearTerminal.addEventListener('click', () => {
+            consoleBox.innerHTML = '<div class="text-slate-700 italic font-mono">Consola vaciada.</div>';
+        });
+    </script>
+</body>
+</html>
